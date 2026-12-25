@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>סולם וקצב</title>
+<meta name="description" content="מוצאים BPM וסולם של טראק לפי שם או קישור יוטיוב, ומקבלים טראקים שמתמזגים איתו.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%23111'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23f2b8a0'/%3E%3Ccircle cx='16' cy='16' r='1.5' fill='%23111'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&family=Karantina:wght@700&display=swap">
+<style>
+/* צבע הדף הוא צבע הסולם שנבחר (--h), כמו עטיפת תקליט */
+:root{color-scheme:light dark;--h:30;--bg:light-dark(#fff,#151515);--ink:light-dark(#111,#f4f4f2);--soft:light-dark(#5a5a5a,#b0b0ac);--line:light-dark(#d9d9d9,#383838);
+--sleeve:light-dark(oklch(.83 .12 var(--h)),oklch(.34 .075 var(--h)));--field:light-dark(#fff,#1c1c1c)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Heebo,Arial,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3.5vw,44px) max(16px,calc((100vw - 1160px)/2))}
+h1,h2,.big{font-family:Karantina,Heebo,sans-serif;font-weight:700;line-height:1;margin:0}
+h1{font-size:44px}h2{font-size:38px}p{margin:0}a{color:inherit}
+button,input,select{font:inherit;color:inherit}
+button,.btn{min-height:44px;border:0;border-radius:4px;padding:8px 16px;font-weight:500;cursor:pointer;background:var(--ink);color:var(--bg);text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+input[type=search],input[type=number],select{height:46px;border:1.5px solid var(--ink);border-radius:4px;background:var(--field);padding:0 12px;width:100%}
+label,.lab{font-size:14px;font-weight:500}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+[hidden]{display:none!important}
+bdi{unicode-bidi:isolate}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.sleeve{background:var(--sleeve);transition:background .4s}
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:22px clamp(24px,5vw,72px);align-items:start}
+.side{display:grid;gap:20px}
+#find{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:14px}
+#find input{height:52px;font-size:17px}
+#msg{margin-top:10px;font-weight:500}
+#hits{list-style:none;margin:10px 0 0;padding:0;background:var(--field);border-radius:4px}
+#hits li+li{border-top:1px solid var(--line)}
+#hits button{all:unset;box-sizing:border-box;cursor:pointer;width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 12px}
+#hits button:hover,#hits [aria-pressed=true]{background:light-dark(#0001,#fff2)}
+#hits button:focus-visible{outline:3px solid var(--ink);outline-offset:-3px}
+#hits small{display:block;color:var(--soft);font-size:14px}
+#hits b{direction:ltr;white-space:nowrap}
+#now{border-top:3px solid var(--ink);padding-top:14px}
+#now h2{overflow-wrap:anywhere}
+#now p{margin-top:4px}
+.go{display:flex;flex-wrap:wrap;gap:6px}#links{margin-top:12px}#links:empty{display:none}#src{font-weight:500}#src:empty{display:none}
+.go .btn{background:none;color:var(--ink);border:1.5px solid var(--ink);padding:6px 12px;font-size:15px}
+.play{width:44px;padding:0}
+.vals{display:flex;flex-wrap:wrap;gap:4px 32px;margin-top:10px}
+.vals .big{font-size:76px;display:block;direction:ltr;text-align:right;line-height:.85}
+.wheel{width:min(100%,520px);margin-inline:auto;display:block;touch-action:manipulation}
+.wheel .seg{cursor:pointer;transition:fill .25s}
+.wheel text{pointer-events:none;direction:ltr;unicode-bidi:isolate;font-family:Karantina,Heebo,sans-serif;font-weight:700;text-anchor:middle;dominant-baseline:central}
+@keyframes beat{0%{r:9px}35%,100%{r:5px}}
+#pulse{animation:beat .47s ease-out infinite}
+@media(max-width:760px){.top{grid-template-columns:minmax(0,1fr)}.wheel{width:min(100%,400px)}}
+</style>
+<header class="band sleeve">
+ <div class="top">
+  <div class="side">
+   <div>
+    <h1>סולם וקצב</h1>
+    <form id="find" role="search">
+     <input id="q" type="search" enterkeyhint="search" autocomplete="off" aria-label="שם הטראק או קישור מיוטיוב" placeholder="אמן - שם הטראק, או קישור יוטיוב">
+     <button id="go">חיפוש</button>
+    </form>
+    <p id="msg" role="status">כתבו שם או הדביקו קישור. אפשר גם לבחור סולם בגלגל וקצב ידנית.</p>
+    <ul id="hits" hidden></ul>
+   </div>
+   <section id="now" aria-live="polite">
+    <h2 id="name">בחירה ידנית</h2>
+    <p id="meta"></p>
+    <div class="vals">
+     <div><span class="big" id="vBpm">128</span><span class="lab">BPM</span></div>
+     <div><span class="big" id="vKey">8A</span><span class="lab" id="vName"></span></div>
+    </div>
+    <p id="src"></p>
+    <div class="go" id="links"></div>
+   </section>
+  </div>
+  <svg class="wheel" id="wheel" viewBox="-200 -200 400 400" role="img" aria-label="גלגל Camelot. אפשר לבחור סולם גם בתפריט הסולם שמתחת."></svg>
+ </div>
+</header>
+
+<style>
+.ctl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px 20px;align-items:end}
+.ctl>div{display:grid;gap:6px;align-content:end}
+.step{display:grid;grid-template-columns:46px minmax(0,1fr) 46px;gap:4px;direction:ltr}
+.step button{padding:0;font-size:22px;height:46px}
+.step input,.yrs input{text-align:center}
+input[type=range]{width:100%;height:46px;margin:0;accent-color:var(--ink)}
+.yrs{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.chk{display:flex;gap:10px;align-items:center;min-height:46px;cursor:pointer}
+.chk input{width:22px;height:22px;accent-color:var(--ink);flex:none;margin:0}
+#load{height:46px}
+@media(max-width:900px){.ctl{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<main class="band">
+ <div class="ctl">
+  <div><label for="bpm">BPM</label><div class="step"><button type="button" id="less" aria-label="הורדת BPM">−</button><input id="bpm" type="number" inputmode="numeric" min="40" max="220" value="128"><button type="button" id="more" aria-label="העלאת BPM">+</button></div></div>
+  <div><label for="range">טווח: <bdi id="rangeOut" dir="ltr">±3</bdi></label><input id="range" type="range" min="0" max="6" value="3"></div>
+  <div><label for="key">סולם</label><select id="key"></select></div>
+  <div><label for="keys">התאמה (Camelot)</label><select id="keys"><option value="compatible">סולמות תואמים</option><option value="same">אותו סולם בלבד</option></select></div>
+  <div><label for="style">סגנון</label><select id="style"><option value="auto">דומה לטראק</option></select></div>
+  <div><span class="lab">שנים</span><div class="yrs"><input id="from" type="number" inputmode="numeric" placeholder="מ־" aria-label="משנת" min="1950" max="2100"><input id="to" type="number" inputmode="numeric" placeholder="עד" aria-label="עד שנת" min="1950" max="2100"></div></div>
+  <div><label class="chk" for="half"><input id="half" type="checkbox" checked>גם חצי וכפול קצב</label></div>
+  <div><button type="button" id="load">מצאו טראקים</button></div>
+ </div>
+
+<style>
+#recs{margin-top:34px;border-top:3px solid var(--ink);padding-top:16px}
+#rmsg{margin-top:6px;color:var(--soft);max-width:68ch}
+#list{list-style:none;margin:12px 0 0;padding:0}
+#list li{display:grid;grid-template-columns:64px minmax(0,1fr) 92px auto;gap:4px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+#list .k{background:light-dark(oklch(.83 .12 var(--h)),oklch(.42 .09 var(--h)));height:52px;border-radius:4px;display:grid;place-items:center;font:700 26px/1 Karantina,Heebo,sans-serif;direction:ltr}
+#list strong{display:block;font-weight:700;overflow-wrap:anywhere;line-height:1.3}
+#list small{display:block;color:var(--soft);font-size:14px}
+#list .t{direction:ltr;text-align:right}
+#list .t b{font:700 32px/1 Karantina,Heebo,sans-serif}
+#next{margin-top:16px}
+@media(max-width:640px){#list li{grid-template-columns:56px minmax(0,1fr) auto}#list .go{grid-column:2/-1}}
+</style>
+ <section id="recs">
+  <h2>טראקים שמתמזגים</h2>
+  <p id="rmsg" role="status">בחרו טראק למעלה, או כוונו קצב וסולם ולחצו ״מצאו טראקים״.</p>
+  <ol id="list"></ol>
+  <button type="button" id="next" hidden>בדקו עוד טראקים</button>
+ </section>
+</main>
+
+<style>
+.tap{background:var(--sleeve);transition:background .4s}
+.tap>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:20px clamp(24px,5vw,72px);align-items:center}
+#tap{min-height:150px;width:100%;font:700 44px/1 Karantina,Heebo,sans-serif;touch-action:manipulation;user-select:none;-webkit-user-select:none;background:#111;color:#fff}
+#tap:active{background:#333}
+.tap h2{margin-bottom:8px}
+#tapOut{font-size:76px;direction:ltr;text-align:right;display:block;margin-top:12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+footer{font-size:15px}footer p{max-width:75ch}footer p+p{margin-top:8px}
+@media(max-width:760px){.tap>div{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band tap">
+ <div>
+  <div>
+   <h2>בדיקת קצב בהקשה</h2>
+   <p id="tapMsg" role="status">נגנו את הטראק והקישו על כל ביט. אחרי 8 הקשות התוצאה מתייצבת.</p>
+   <span class="big" id="tapOut">–</span>
+   <div class="row"><button type="button" id="tapUse" disabled>השתמשו בקצב הזה</button><button type="button" id="tapReset">איפוס</button></div>
+  </div>
+  <button type="button" id="tap">TAP</button>
+ </div>
+</section>
+<footer class="band">
+ <p>BPM וסולם: <a href="https://reccobeats.com" target="_blank" rel="noopener">ReccoBeats</a>. חיפוש, אמנים דומים וקטעי האזנה: <a href="https://www.deezer.com" target="_blank" rel="noopener">Deezer</a>.</p>
+ <p>ה-BPM והסולם במאגר חושבו במחשב, אז לפעמים הסולם שגוי. לפני מיקס כדאי לבדוק באוזן. השנה היא שנת הרישום של ההקלטה, ולפעמים שונה בשנה משנת היציאה.</p>
+</footer>
+
+<script>
+{
+// ───── מקורות הנתונים: שניהם פתוחים, בלי מפתח ובלי הרשמה ─────
+const RB = 'https://api.reccobeats.com/v1';   // BPM וסולם
+const DZ = 'https://api.deezer.com';          // חיפוש, אמנים דומים וקטעי האזנה
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const mod = (n, m) => ((n % m) + m) % m;
+const norm = s => String(s).toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const fail = code => Object.assign(new Error(code), { code });
+
+// Deezer לא מאפשר fetch מהדפדפן, אבל תומך רשמית ב-JSONP
+let jsonpId = 0;
+function jsonpOnce(path, params) {
+  return new Promise((ok, no) => {
+    const cb = 'dz' + Date.now() + '_' + jsonpId++, s = document.createElement('script');
+    const end = f => { clearTimeout(t); s.remove(); window[cb] = () => {}; f(); };
+    const t = setTimeout(() => end(() => no(fail('down'))), 12000);
+    window[cb] = d => end(() => ok(d));
+    s.onerror = () => end(() => no(fail('down')));
+    s.src = DZ + path + '?' + new URLSearchParams({ ...params, output: 'jsonp', callback: cb });
+    document.head.append(s);
+  });
+}
+async function deezer(path, params = {}) {
+  for (let i = 0; ; i++) {
+    const d = await jsonpOnce(path, params);
+    if (!d.error) return d;
+    if (d.error.code !== 4) return { data: [] };      // לא נמצא
+    if (i === 2) throw fail('busy');                  // 4 = יותר מדי בקשות
+    await wait(2500 * (i + 1));
+  }
+}
+let onBusy = () => {};
+async function recco(path) {
+  for (let i = 0; ; i++) {
+    let r;
+    try { r = await fetch(RB + path); } catch { throw fail('down'); }
+    if (r.ok) return (await r.json()).content || [];
+    if (r.status !== 429) { if (r.status < 500) return []; throw fail('down'); }
+    if (i === 3) throw fail('busy');
+    onBusy();
+    await wait(Math.min(20, Number(r.headers.get('retry-after')) || [3, 5, 9][i]) * 1000);
+  }
+}
+
+// ───── סולמות ─────
+// 8A = לה מינור, 8B = דו מז'ור, וכל צעד בגלגל הוא קווינטה (7 חצאי טונים)
+const pc = c => mod((c.endsWith('A') ? 9 : 0) + 7 * (parseInt(c, 10) - 8), 12);
+const CAMELOT = {};
+for (let n = 1; n <= 12; n++) for (const l of 'AB') CAMELOT[pc(n + l) + l] = n + l;
+const toCamelot = (key, mode) => CAMELOT[key + (mode === 1 ? 'B' : 'A')] || null;
+function relations(code, only) {
+  const n = parseInt(code, 10), l = code.slice(-1);
+  return only ? { [code]: 'same' } : { [code]: 'same', [n + (l === 'A' ? 'B' : 'A')]: 'relative', [mod(n, 12) + 1 + l]: 'next', [mod(n - 2, 12) + 1 + l]: 'next' };
+}
+
+// ───── BPM וסולם לפי ISRC (הקוד הבינלאומי של ההקלטה) ─────
+const known = new Map();
+function agree(rows) {
+  // לאותה הקלטה יש לפעמים כמה רשומות: לוקחים את הערך שחוזר הכי הרבה, ומסמנים אם יש סתירה
+  const groups = new Map();
+  for (const r of rows) {
+    const id = Math.round(r.tempo) + '/' + r.key + '/' + r.mode;
+    groups.set(id, [...(groups.get(id) || []), r]);
+  }
+  const top = [...groups.values()].sort((a, b) => b.length - a.length)[0], best = top[0];
+  return {
+    bpm: best.tempo > 0 ? Math.round(best.tempo * 10) / 10 : null,
+    camelot: toCamelot(best.key, best.mode),
+    spotify: /^https:\/\/open\.spotify\.com\/track\/\w+$/.test(best.href) ? best.href : '',
+    conflict: top.length / rows.length < .7,
+  };
+}
+async function addFeatures(tracks) {
+  const ids = [...new Set(tracks.map(t => t.isrc))].filter(i => i && !known.has(i)), jobs = [];
+  for (let i = 0; i < ids.length; i += 40) jobs.push(ids.slice(i, i + 40));
+  await Promise.all([0, 1, 2, 3].map(async () => {
+    for (let job; (job = jobs.shift());) {
+      const by = new Map(job.map(i => [i, []]));
+      for (const f of await recco('/audio-features?ids=' + job.join(','))) by.get(f.isrc)?.push(f);
+      for (const [i, rows] of by) known.set(i, rows.length ? agree(rows) : null);
+    }
+  }));
+  return tracks.map(t => ({ ...t, ...(known.get(t.isrc) || { bpm: null, camelot: null, spotify: '', conflict: false }) }));
+}
+const isrcYear = i => { const y = parseInt(String(i).slice(5, 7), 10); return Number.isNaN(y) ? null : y > (new Date().getFullYear() % 100) ? 1900 + y : 2000 + y; };
+const fromDeezer = t => ({
+  id: 'd' + t.id, dz: t.id, title: String(t.title || ''), artist: String(t.artist?.name || ''), artistId: t.artist?.id || null,
+  isrc: /^[A-Z0-9]{12}$/i.test(t.isrc || '') ? t.isrc.toUpperCase() : '', year: isrcYear(t.isrc),
+  preview: /^https:\/\/[\w-]+\.dzcdn\.net\//.test(t.preview || '') ? t.preview : '', at: Date.now(),
+});
+
+const fromRecco = t => ({ id: 'r' + t.id, title: String(t.trackTitle || ''), artist: String(t.artists?.[0]?.name || ''), artistId: null, isrc: String(t.isrc || '').toUpperCase(), year: isrcYear(t.isrc), preview: '', at: 0 });
+
+// ───── חיפוש ─────
+const VERSION = /\b(re-?mix|mix|edit|version|vip|dub|bootleg|rework|remake|flip|live)\b/i;
+const PLAIN = /^(the )?(original|extended|club|radio|full|album|single)?\s*(mix|edit|version)$/i;
+function parseTrack(text) {
+  let version = '';
+  let t = String(text).replace(/[([{]([^)\]}]*)[)\]}]/g, (_, inner) => {
+    if (VERSION.test(inner) && !/lyric|video|official/i.test(inner)) version = version || inner.trim();
+    return ' ';
+  });
+  t = t.split(/\s[|｜]\s/)[0].replace(/\b(official\s+(music\s+|lyrics?\s+)?|music\s+|lyrics?\s+)(video|audio|visuali[sz]er)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+  const p = t.split(/\s+[-–—]\s+/);
+  if (!version && p[2] && VERSION.test(p[2])) version = p[2].trim();
+  return p.length > 1 ? { artist: p[0].trim(), title: p[1].trim(), version } : { artist: '', title: t, version };
+}
+function youtubeId(text) {
+  let u;
+  try { u = new URL(/^https?:/i.test(text) ? text : 'https://' + text); } catch { return null; }
+  const h = u.hostname.replace(/^(www|m|music)\./, '');
+  const id = h === 'youtu.be' ? u.pathname.slice(1).split('/')[0] : h === 'youtube.com' ? u.searchParams.get('v') || (/^\/(shorts|live|embed)\/([^/]+)/.exec(u.pathname) || [])[2] : null;
+  return id && /^[\w-]{11}$/.test(id) ? id : null;
+}
+async function youtubeTitle(id) {
+  const v = encodeURIComponent('https://www.youtube.com/watch?v=' + id);
+  for (const u of ['https://www.youtube.com/oembed?format=json&url=' + v, 'https://noembed.com/embed?url=' + v]) {
+    try { const d = await (await fetch(u)).json(); if (d.title) return d; } catch {}
+  }
+  throw fail('yt');
+}
+async function searchTrack(q) {
+  let videoTitle = '', track;
+  if (/^(https?:\/\/|www\.)\S+$|^((m|music)\.)?(youtu\.be|youtube\.com)\/\S+$/i.test(q)) {
+    const id = youtubeId(q);
+    if (!id) throw fail('link');
+    const d = await youtubeTitle(id);
+    videoTitle = d.title;
+    track = parseTrack(d.title);
+    if (!track.artist && / - Topic$/.test(d.author_name || '')) track.artist = d.author_name.replace(/ - Topic$/, '');
+  } else track = parseTrack(q);
+  const special = track.version && !PLAIN.test(track.version) ? track.version : '';
+  // בשיתופי פעולה מספיק האמן הראשון, ו-feat לא נחוץ לחיפוש
+  const cut = x => x.replace(/\s+(feat|ft)\.?\s.*$/i, '').trim();
+  const artist = cut(track.artist).split(/\s*(?:,|&|\+|\bx\b|\bvs\.?)\s*/i)[0], title = cut(track.title);
+  const base = [artist, title].filter(Boolean).join(' ');
+  // במקביל מחפשים גם ישירות במאגר ה-BPM. בלי מקף לא ידוע מה האמן, אז מנסים כמה חלוקות
+  const w = title.split(' '), pairs = artist ? [[artist, title]] : [1, 2].filter(k => k < w.length).flatMap(k => [[w.slice(0, k).join(' '), w.slice(k).join(' ')], [w.slice(-k).join(' '), w.slice(0, -k).join(' ')]]);
+  const tries = [
+    ...[special && base + ' ' + special, base].filter(Boolean).map(x => deezer('/search', { q: x, limit: 25 }).then(d => (d.data || []).map(fromDeezer))),
+    ...pairs.filter(([a, t]) => a.length > 2 && t.length > 2).map(([a, t]) => recco('/track/search?' + new URLSearchParams({ searchText: t, artist: a, size: 25 })).then(d => d.map(fromRecco))),
+  ];
+  const lists = await Promise.allSettled(tries);
+  const found = lists.flatMap(l => l.value || []), broken = lists.find(l => l.status === 'rejected');
+  if (!found.length && broken) throw broken.reason;
+  const want = new Set(norm(base + ' ' + special).split(' ').filter(Boolean));
+  const rows = await addFeatures(found.filter(t => t.isrc)), seen = new Set(), results = [];
+  for (const t of rows) {
+    const words = norm(t.title + ' ' + t.artist).split(' '), have = new Set(words);
+    t.match = [...want].filter(x => have.has(x)).length / want.size - .3 * words.filter(x => !want.has(x)).length / words.length;
+    t.exact = !special && norm(t.title).replace(/ original mix$/, '') === norm(title) && (!artist || norm(t.artist) === norm(artist));
+  }
+  rows.sort((a, b) => !!b.bpm - !!a.bpm || b.exact - a.exact || b.match - a.match);
+  for (const t of rows) {
+    const id = norm(t.artist + ' ' + t.title) + Math.round(t.bpm) + t.camelot;
+    if (t.match > .35 && !seen.has(id)) { seen.add(id); results.push(t); }
+  }
+  const versionFound = !special || results.some(t => norm(special).split(' ').every(x => norm(t.title).split(' ').includes(x)));
+  return { videoTitle, searched: [track.artist, track.title].filter(Boolean).join(' - '), version: special, versionFound, results: results.slice(0, 8) };
+}
+
+// ───── המלצות: הטראקים של אמנים דומים, ואז סינון לפי קצב וסולם ─────
+async function findArtist(name) {
+  const d = await deezer('/search/artist', { q: name, limit: 5 });
+  return (d.data || []).find(a => norm(a.name) === norm(name)) || null;
+}
+async function artistsLike(t) {
+  // ברמיקס, הסגנון הוא של הרמיקסר
+  const m = /[([]([^()[\]]+?)(?:'s)?\s+(?:extended |club |dub )*(?:re-?mix|rework|bootleg|remake)[)\]]/i.exec(t.title);
+  let a = m && await findArtist(m[1]);
+  if (!a) a = t.artistId ? { id: t.artistId, name: t.artist } : await findArtist(t.artist);
+  if (!a) return [];
+  const rel = await deezer(`/artist/${a.id}/related`, { limit: 20 });
+  return [a, ...(rel.data || [])].map(x => ({ id: x.id, name: x.name }));
+}
+async function tracksOf(artists) {
+  const lists = await Promise.all(artists.map(async a => {
+    const d = await deezer('/search', { q: a.name, limit: 100 });
+    return (d.data || []).filter(t => (a.id ? t.artist?.id === a.id : norm(t.artist?.name || '') === norm(a.name))).map(fromDeezer).filter(t => t.isrc && !/\bmixed\b/i.test(t.title)).slice(0, 60);
+  }));
+  return (await addFeatures(lists.flat())).filter(t => t.bpm && t.camelot);
+}
+function choose(pool, { bpm, key, range, sameKey, half, from, to, skip }) {
+  const rel = relations(key, sameKey), seen = new Set(), count = {}, out = [];
+  for (const t of pool) {
+    if (!rel[t.camelot] || (skip && (t.isrc === skip.isrc || norm(t.artist + t.title) === norm(skip.artist + skip.title)))) continue;
+    if ((from && !(t.year >= from)) || (to && !(t.year && t.year <= to))) continue;
+    const factor = [1, ...(half ? [2, .5] : [])].find(f => Math.abs(t.bpm * f - bpm) <= range + .5);
+    if (!factor) continue;
+    const id = norm(t.artist + ' ' + t.title.replace(/[([](original|extended)( mix| version)?[)\]]/i, ''));
+    if (seen.has(id)) continue;
+    seen.add(id);
+    count[t.artist] = (count[t.artist] || 0) + 1;
+    const diff = Math.round((t.bpm * factor - bpm) * 10) / 10;
+    // קודם אותו סולם וקצב קרוב, עם גיוון בין האמנים
+    out.push({ ...t, factor, diff, relation: rel[t.camelot], score: (rel[t.camelot] === 'same' ? 0 : 1) + Math.abs(diff) * .3 + (factor === 1 ? 0 : 1) + count[t.artist] * .5 });
+  }
+  return out.sort((a, b) => a.score - b.score);
+}
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const NOTES = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+const HE = ['דו', 'רה במול', 'רה', 'מי במול', 'מי', 'פה', 'פה דיאז', 'סול', 'לה במול', 'לה', 'סי במול', 'סי'];
+const num = c => parseInt(c, 10), hue = c => mod((num(c) - 8) * 30 + 30, 360);
+const keyName = c => NOTES[pc(c)] + (c.endsWith('A') ? 'm' : '');
+const keyHe = c => HE[pc(c)] + (c.endsWith('A') ? ' מינור' : ' מז׳ור');
+const fmt = n => String(Math.round(n * 10) / 10);
+const ERR = {
+  down: 'אין חיבור למאגר. בדקו את האינטרנט ונסו שוב.',
+  busy: 'המאגר עמוס כרגע. נסו שוב בעוד דקה.',
+  link: 'הקישור הזה לא נתמך. הדביקו קישור לסרטון ביוטיוב, או כתבו אמן ושם טראק.',
+  yt: 'לא הצלחתי לקרוא את שם הסרטון. כתבו את שם הטראק במקום.',
+};
+const say = e => ERR[e.code] || (console.error(e), 'משהו השתבש. נסו שוב.');
+
+// לכל סגנון: אמנים שמהם נשלפים הטראקים. אפשר לשנות את הרשימות
+const STYLES = {
+  house: ['House', 'FISHER, Chris Lake, MK, Kerri Chandler, Dennis Ferrer, Purple Disco Machine, John Summit, Dom Dolla, Claptone, Armand Van Helden, Todd Terry, Sonny Fodera'],
+  melodic: ['Melodic / Progressive', 'Artbat, Anyma, Tale Of Us, Ben Böhmer, Lane 8, Yotto, Solomun, Stephan Bodzin, Maceo Plex, Innellea, Mind Against, Eric Prydz'],
+  techno: ['Techno', 'Adam Beyer, Charlotte de Witte, Amelie Lens, Enrico Sangiuliano, Len Faki, Ben Klock, Jeff Mills, Chris Liebing, Reinier Zonneveld, I Hate Models, Pan-Pot, Sam Paganini'],
+  trance: ['Trance', 'Armin van Buuren, Above & Beyond, Paul van Dyk, Ferry Corsten, Aly & Fila, Gareth Emery, Cosmic Gate, Solarstone, Giuseppe Ottaviani, ATB, Markus Schulz, Tiësto'],
+  psytrance: ['Psytrance', 'Astrix, Vini Vici, Infected Mushroom, Ace Ventura, Captain Hook, Liquid Soul, Blastoyz, Coming Soon, Perfect Stranger, Astral Projection, Neelix, Ranji'],
+  dnb: ['Drum & Bass', 'Andy C, Sub Focus, Dimension, Chase & Status, Netsky, Noisia, Pendulum, Wilkinson, Calibre, LTJ Bukem, Camo & Krooked, High Contrast'],
+  dubstep: ['Dubstep / Bass', 'Skream, Benga, Excision, Subtronics, Skrillex, Virtual Riot, Zomboy, Mala, Flux Pavilion, Rusko, SVDDEN DEATH, Caspa'],
+  hard: ['Hardstyle / Hardcore', 'Headhunterz, Brennan Heart, Sub Zero Project, D-Block & S-te-Fan, Angerfist, Wildstylez, Coone, Da Tweekaz, Sefa, Dr. Peacock, Miss K8, Noisecontrollers'],
+  breaks: ['Breaks / UK Garage', 'The Prodigy, The Chemical Brothers, Stanton Warriors, Plump DJs, Krafty Kuts, MJ Cole, Artful Dodger, Conducta, Interplanetary Criminal, Sammy Virji, Overmono, Bicep'],
+  electro: ['Electro / Synthwave', 'Kavinsky, Justice, Boys Noize, Gesaffelstein, The Midnight, Perturbator, Carpenter Brut, Vitalic, Drexciya, Com Truise, Digitalism, Timecop1983'],
+  ambient: ['Ambient / Downtempo', 'Brian Eno, Tycho, Boards of Canada, Bonobo, Aphex Twin, Jon Hopkins, Carbon Based Lifeforms, Nightmares On Wax, Thievery Corporation, Ulrich Schnauss, Solar Fields, Zero 7'],
+};
+$('style').innerHTML += Object.entries(STYLES).map(([k, [n]]) => `<option value="${k}">${esc(n)}</option>`).join('');
+
+// ── מצב ──
+const S = { bpm: 128, key: '8A', track: null, hits: [], source: '', artists: [], used: 0, pool: [], show: 30, run: 0, busy: false };
+const SAVED = ['range', 'keys', 'half', 'from', 'to'];
+try { const o = JSON.parse(localStorage.getItem('filters2') || '{}'); for (const k of SAVED) if (k in o) k === 'half' ? $(k).checked = o[k] : $(k).value = o[k]; } catch {}
+const save = () => { try { localStorage.setItem('filters2', JSON.stringify(Object.fromEntries(SAVED.map(k => [k, k === 'half' ? $(k).checked : $(k).value])))); } catch {} };
+
+// ── גלגל ──
+const pt = (r, a) => [r * Math.sin(a), -r * Math.cos(a)].map(v => v.toFixed(2)).join(' ');
+const seg = (r1, r2, n) => { const w = Math.PI / 12 - .012, a = n * Math.PI / 6; return `M${pt(r2, a - w)}A${r2} ${r2} 0 0 1 ${pt(r2, a + w)}L${pt(r1, a + w)}A${r1} ${r1} 0 0 0 ${pt(r1, a - w)}Z`; };
+{
+  let h = '<circle r="198" fill="#111"/>';
+  for (const r of [194, 191, 188, 80, 76, 72]) h += `<circle r="${r}" fill="none" stroke="#fff" stroke-opacity=".13" stroke-width=".7"/>`;
+  for (const [l, r1, r2] of [['B', 136, 184], ['A', 86, 133]]) for (let n = 1; n <= 12; n++) {
+    const c = n + l, [x, y] = pt((r1 + r2) / 2, n * Math.PI / 6).split(' ').map(Number);
+    h += `<path class="seg" data-k="${c}" d="${seg(r1, r2, n)}"><title>\u2066${c} · ${keyName(c)}\u2069</title></path><g data-t="${c}"><text x="${x}" y="${y - 6}" font-size="25">${c}</text><text x="${x}" y="${y + 13}" font-size="14">${keyName(c)}</text></g>`;
+  }
+  $('wheel').innerHTML = h + '<circle id="hub" r="66"/><text id="hubB" y="-24" font-size="46" fill="#111"></text><circle id="pulse" r="5" fill="#111"/><text id="hubK" y="30" font-size="34" fill="#111"></text>';
+}
+$('key').innerHTML = ['A', 'B'].map(l => `<optgroup label="${l === 'A' ? 'מינור' : 'מז׳ור'}">` + Array.from({ length: 12 }, (_, i) => i + 1 + l).map(c => `<option value="${c}">\u2066${c} · ${keyName(c)}\u2069</option>`).join('') + '</optgroup>').join('');
+
+function paint() {
+  document.documentElement.style.setProperty('--h', hue(S.key));
+  const rel = relations(S.key, $('keys').value === 'same');
+  for (const p of document.querySelectorAll('.seg')) {
+    const c = p.dataset.k, on = c === S.key, ok = !!rel[c];
+    p.style.fill = on ? '#fff' : `oklch(${ok ? .8 : .36} ${ok ? .14 : .06} ${hue(c)})`;
+    document.querySelector(`[data-t="${c}"]`).style.fill = ok ? '#111' : '#d8d8d8';
+  }
+  $('hub').style.fill = `oklch(.83 .12 ${hue(S.key)})`;
+  $('hubB').textContent = $('vBpm').textContent = fmt(S.bpm);
+  $('hubK').textContent = $('vKey').textContent = S.key;
+  $('pulse').style.animationDuration = 60 / S.bpm + 's';
+  $('vName').innerHTML = `<bdi dir="ltr">${keyName(S.key)}</bdi> · ${keyHe(S.key)}`;
+  $('key').value = S.key;
+  if (document.activeElement !== $('bpm')) $('bpm').value = Math.round(S.bpm);
+  $('rangeOut').textContent = '±' + $('range').value;
+  const t = S.track;
+  $('name').innerHTML = t ? `<bdi>${esc(t.title)}</bdi>` : 'בחירה ידנית';
+  $('meta').innerHTML = t ? [t.artist, t.year].filter(Boolean).map(x => `<bdi>${esc(x)}</bdi>`).join(' · ') : 'כוונו קצב וסולם, או חפשו טראק.';
+  const notes = [];
+  if (t) {
+    if (!t.bpm) notes.push('ה-BPM והסולם לא רשומים במאגר. הערכים כאן נבחרו ידנית.');
+    else {
+      if (t.conflict) notes.push('יש במאגר כמה ערכים שונים להקלטה הזו. כדאי לבדוק באוזן.');
+      if (Math.abs(t.bpm - S.bpm) > .5) notes.push(`במאגר רשום BPM אחר: ${fmt(t.bpm)}.`);
+      if (!t.camelot) notes.push('הסולם לא רשום במאגר, הערך כאן נבחר ידנית.'); else if (t.camelot !== S.key) notes.push(`במאגר רשום סולם אחר: ${t.camelot}.`);
+    }
+  }
+  $('src').textContent = notes.join(' ');
+  $('links').innerHTML = t ? links(t) : '';
+  tapShow();
+}
+
+// ── האזנה ──
+const ICON = { play: '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>', stop: '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 3.5h9v9h-9z" fill="currentColor"/></svg>' };
+const audio = new Audio();
+let playing = null;
+const shown = new Map();
+function links(t) {
+  shown.set(t.id, t);
+  const q = encodeURIComponent(t.artist + ' ' + t.title), on = playing === t.id;
+  return (t.preview ? `<button type="button" class="play" data-id="${esc(t.id)}" aria-pressed="${on}" aria-label="${on ? 'עצירה' : 'השמעת קטע מתוך'} ${esc(t.title)}">${on ? ICON.stop : ICON.play}</button>` : '')
+    + `<a class="btn" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${q}" aria-label="חיפוש ${esc(t.title)} ביוטיוב">YouTube</a>`
+    + `<a class="btn" target="_blank" rel="noopener" href="${t.spotify ? esc(t.spotify) : 'https://open.spotify.com/search/' + q}" aria-label="${esc(t.title)} בספוטיפיי">Spotify</a>`;
+}
+function marks() {
+  for (const b of document.querySelectorAll('.play')) {
+    const on = b.dataset.id === playing;
+    b.innerHTML = on ? ICON.stop : ICON.play;
+    b.setAttribute('aria-pressed', on);
+    b.setAttribute('aria-label', (on ? 'עצירה' : 'השמעת קטע מתוך') + ' ' + (shown.get(b.dataset.id)?.title || ''));
+  }
+}
+const stop = () => { audio.pause(); playing = null; marks(); };
+audio.addEventListener('ended', stop);
+document.addEventListener('click', async e => {
+  const b = e.target.closest('.play');
+  if (!b) return;
+  const t = shown.get(b.dataset.id);
+  if (playing === t.id) return stop();
+  playing = t.id;
+  marks();
+  try {
+    // קישורי ההאזנה של Deezer פגים אחרי כרבע שעה, ואז מבקשים חדש
+    if (Date.now() - t.at > 6e5) { const d = await deezer('/track/' + t.dz); Object.assign(t, { preview: fromDeezer(d).preview, at: Date.now() }); }
+    if (playing !== t.id) return;
+    audio.src = t.preview;
+    await audio.play();
+  } catch (x) { if (x.name !== 'AbortError' && playing === t.id) { stop(); b.title = 'הקטע לא זמין כרגע. נסו שוב או פתחו ביוטיוב.'; } }
+});
+
+// ── חיפוש ──
+function showHits(open) {
+  $('hits').hidden = !open || !S.hits.length;
+  $('hits').innerHTML = S.hits.map((t, i) => `<li><button type="button" data-i="${i}" aria-pressed="${S.track?.id === t.id}"><span><bdi>${esc(t.title)}</bdi><small><bdi>${esc(t.artist)}</bdi>${t.year ? ' · ' + t.year : ''}</small></span><b>${t.bpm ? fmt(t.bpm) : '?'} · ${t.camelot || '?'}</b></button></li>`).join('');
+}
+function pick(t) {
+  S.track = t;
+  if (t.bpm) S.bpm = t.bpm;
+  if (t.camelot) S.key = t.camelot;
+  showHits(S.hits.length > 1);
+  paint();
+  if (t.bpm && t.camelot) load(); else {
+    reset();
+    $('rmsg').textContent = t.bpm ? 'חסר סולם. בחרו אותו בגלגל ולחצו ״מצאו טראקים״.' : 'אין למאגר נתונים על הטראק הזה. הקישו את הקצב למטה, בחרו סולם בגלגל ולחצו ״מצאו טראקים״.';
+  }
+}
+let searches = 0;
+$('find').addEventListener('submit', async e => {
+  e.preventDefault();
+  const q = $('q').value.trim().slice(0, 300), my = ++searches;
+  if (!q) return $('q').focus();
+  $('q').blur(); $('msg').textContent = 'מחפש…'; S.hits = []; showHits(false);
+  try {
+    const d = await searchTrack(q);
+    if (my !== searches) return;
+    S.hits = d.results;
+    const from = d.videoTitle ? `לפי כותרת הסרטון חיפשתי ״${d.searched}״. ` : '';
+    if (!S.hits.length) return void ($('msg').textContent = from + 'הטראק לא נמצא. נסו רק אמן ושם קצר, או כוונו קצב וסולם ידנית.');
+    const miss = !d.versionFound, top = S.hits[0];
+    $('msg').textContent = from + (miss ? `הגרסה ״${d.version}״ לא נמצאה. אלה גרסאות אחרות, והקצב והסולם שלהן עשויים להיות שונים.` : top.match < .6 ? 'לא מצאתי התאמה מדויקת. בחרו את הטראק הנכון:' : S.hits.length > 1 ? 'לא הגרסה הנכונה? בחרו אחרת:' : 'נמצא.');
+    showHits(true);
+    if (!miss && top.match >= .6) pick(top);
+  } catch (x) { if (my === searches) $('msg').textContent = say(x); }
+});
+$('q').addEventListener('input', () => { $('q').dir = $('q').value ? 'auto' : 'rtl'; });
+$('hits').addEventListener('click', e => { const b = e.target.closest('button'); if (b) pick(S.hits[b.dataset.i]); });
+
+// ── המלצות ──
+const REL = { same: 'אותו סולם', relative: 'סולם מקביל', next: 'סולם שכן' };
+function reset() { S.run++; S.busy = false; S.source = ''; S.artists = []; S.used = 0; S.pool = []; S.show = 30; $('list').innerHTML = ''; $('next').hidden = true; $('load').disabled = $('next').disabled = false; }
+const matches = () => choose(S.pool, { bpm: S.bpm, key: S.key, range: +$('range').value, sameKey: $('keys').value === 'same', half: $('half').checked, from: num($('from').value) || 0, to: num($('to').value) || 0, skip: S.track });
+function draw() {
+  const rows = matches(), left = S.artists.length - S.used;
+  $('list').innerHTML = rows.slice(0, S.show).map(t => {
+    const d = t.factor === 2 ? 'חצי קצב' : t.factor === .5 ? 'כפול קצב' : t.diff ? `<bdi dir="ltr">${t.diff > 0 ? '+' : '−'}${fmt(Math.abs(t.diff))}</bdi>` : 'אותו קצב';
+    return `<li><span class="k" style="--h:${hue(t.camelot)}">${t.camelot}</span><span><strong><bdi>${esc(t.title)}</bdi></strong><small><bdi>${esc(t.artist)}</bdi>${t.year ? ' · ' + t.year : ''}</small><small>${REL[t.relation]}</small></span><span class="t"><b>${fmt(t.bpm)}</b><small>${d}</small></span><span class="go">${links(t)}</span></li>`;
+  }).join('');
+  if (!S.busy) $('rmsg').textContent = (rows.length === 1 ? 'נמצא טראק אחד' : rows.length ? `נמצאו ${rows.length} טראקים` : 'לא נמצאו טראקים מתאימים') + ` מתוך ${S.pool.length} שנבדקו, של ${S.used} אמנים ` + (S.source.startsWith('style:') ? 'בסגנון הזה.' : 'דומים.') + (rows.length ? '' : ' הרחיבו את טווח ה-BPM' + (left ? ' או בדקו עוד אמנים.' : '.'));
+  $('next').hidden = rows.length <= S.show && !left;
+  $('next').textContent = rows.length > S.show ? 'הצגת עוד טראקים' : 'בדיקת עוד אמנים';
+  return rows.length;
+}
+async function load() {
+  const style = $('style').value, source = style === 'auto' ? (S.track ? 'track:' + S.track.id : '') : 'style:' + style;
+  if (!source) { reset(); $('rmsg').textContent = 'בחרו סגנון, או חפשו טראק למעלה, ואז לחצו ״מצאו טראקים״.'; return; }
+  S.show = 30;
+  if (source === S.source && S.used) return void draw();
+  reset();
+  S.source = source;
+  const run = S.run;
+  S.busy = true;
+  $('load').disabled = true;
+  $('rmsg').textContent = 'מחפש אמנים דומים…';
+  try {
+    const a = style === 'auto' ? await artistsLike(S.track) : STYLES[style][1].split(', ').map(name => ({ id: null, name }));
+    if (run !== S.run) return;
+    S.artists = a;
+    if (!a.length) { S.busy = false; S.source = ''; $('rmsg').textContent = 'לא מצאתי אמנים דומים לטראק הזה. בחרו סגנון ולחצו ״מצאו טראקים״.'; return; }
+    await more();
+    if (run === S.run && S.used < S.artists.length && matches().length < 12) await more();
+  } catch (x) { if (run === S.run) { S.source = ''; $('rmsg').textContent = say(x); } }
+  finally { if (run === S.run) { S.busy = false; $('load').disabled = false; } }
+}
+async function more() {
+  const run = S.run, part = S.artists.slice(S.used, S.used + 11);
+  S.busy = true;
+  $('next').disabled = true;
+  $('rmsg').textContent = 'בודק קצב וסולם לטראקים של ' + part.length + ' אמנים…';
+  try {
+    const t = await tracksOf(part);
+    if (run !== S.run) return;
+    S.used += part.length;
+    const have = new Set(S.pool.map(x => x.isrc));
+    S.pool.push(...t.filter(x => !have.has(x.isrc) && have.add(x.isrc)));
+    S.busy = false;
+    draw();
+  } finally { if (run === S.run) { S.busy = false; $('next').disabled = false; } }
+}
+onBusy = () => { $(S.busy ? 'rmsg' : 'msg').textContent = 'המאגר עמוס, ממתין כמה שניות וממשיך…'; };
+const changed = () => { save(); paint(); if (S.used) { S.show = 30; draw(); } };
+$('load').addEventListener('click', load);
+$('next').addEventListener('click', async () => {
+  if (matches().length > S.show) { S.show += 30; return void draw(); }
+  const run = S.run;
+  S.show += 30;
+  try { await more(); } catch (x) { if (run === S.run) $('rmsg').textContent = say(x); }
+});
+
+// ── שליטה ──
+const setBpm = v => { if (v >= 40 && v <= 220) { S.bpm = v; changed(); } };
+$('bpm').addEventListener('input', () => setBpm(Number($('bpm').value)));
+$('bpm').addEventListener('blur', () => { $('bpm').value = Math.round(S.bpm); });
+$('less').addEventListener('click', () => setBpm(Math.round(S.bpm) - 1));
+$('more').addEventListener('click', () => setBpm(Math.round(S.bpm) + 1));
+$('wheel').addEventListener('click', e => { const k = e.target.dataset?.k; if (k) { S.key = k; changed(); } });
+$('key').addEventListener('change', () => { S.key = $('key').value; changed(); });
+for (const id of ['keys', 'half']) $(id).addEventListener('change', changed);
+for (const id of ['range', 'from', 'to']) $(id).addEventListener('input', changed);
+$('style').addEventListener('change', () => { save(); load(); });
+
+// ── הקשת קצב ──
+let taps = [];
+const tapBpm = () => (taps.length > 3 ? 60000 * (taps.length - 1) / (taps[taps.length - 1] - taps[0]) : null);
+function tapShow() {
+  const b = tapBpm();
+  $('tapOut').textContent = b ? b.toFixed(1) : '–';
+  $('tapUse').disabled = !b || b < 40 || b > 220;
+  if (!taps.length) return void ($('tapMsg').textContent = 'נגנו את הטראק והקישו על כל ביט. אחרי 8 הקשות התוצאה מתייצבת.');
+  if (!b) return void ($('tapMsg').textContent = 'המשיכו להקיש…');
+  const near = v => Math.abs(b - v) / v < .025, x = fmt(S.bpm);
+  $('tapMsg').textContent = near(S.bpm) ? `מתאים לקצב שמוצג למעלה (${x}).` : near(S.bpm * 2) ? `זה כפול מהקצב שמוצג למעלה (${x}).` : near(S.bpm / 2) ? `זה חצי מהקצב שמוצג למעלה (${x}).` : `שונה מהקצב שמוצג למעלה (${x}).`;
+}
+function tap() {
+  const now = performance.now();
+  if (taps.length && now - taps[taps.length - 1] > 2000) taps = [];
+  taps.push(now);
+  if (taps.length > 32) taps.shift();
+  tapShow();
+}
+$('tap').addEventListener('pointerdown', tap);
+$('tap').addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); tap(); } });
+$('tapUse').addEventListener('click', () => setBpm(Math.round(tapBpm())));
+$('tapReset').addEventListener('click', () => { taps = []; tapShow(); });
+paint();
+}
+</script>
+</body>
+</html>
